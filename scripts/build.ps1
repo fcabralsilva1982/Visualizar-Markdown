@@ -2,6 +2,7 @@ $ErrorActionPreference = "Stop"
 
 $root = Split-Path -Parent $PSScriptRoot
 $source = Join-Path $root "src\MarkdownViewer.cs"
+$document = Join-Path $root "src\MarkdownDocument.cs"
 $assemblyInfo = Join-Path $root "src\Properties\AssemblyInfo.cs"
 $icon = Join-Path $root "assets\app.ico"
 $outputDir = Join-Path $root "dist"
@@ -20,7 +21,7 @@ New-Item -ItemType Directory -Force -Path $outputDir | Out-Null
 
 $iconArg = if (Test-Path $icon) { "/win32icon:$icon" } else { "" }
 
-& $compiler /nologo /target:winexe /platform:anycpu /out:$exe $iconArg /reference:System.dll /reference:System.Drawing.dll /reference:System.Windows.Forms.dll $source $assemblyInfo
+& $compiler /nologo /target:winexe /platform:anycpu /out:$exe $iconArg /reference:System.dll /reference:System.Drawing.dll /reference:System.Windows.Forms.dll $source $document $assemblyInfo
 if ($LASTEXITCODE -ne 0) {
     throw "Falha ao compilar MarkdownViewer.exe. Feche o executavel se ele estiver aberto e tente novamente."
 }

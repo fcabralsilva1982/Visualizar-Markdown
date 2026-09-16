@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
 using System.Net;
+using System.Diagnostics;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Windows.Forms;
@@ -11,7 +12,7 @@ namespace DM8MarkdownViewer
 {
     static class Program
     {
-        public const string AppVersion = "1.0";
+        public const string AppVersion = "1.1";
 
         [STAThread]
         static void Main(string[] args)
@@ -34,8 +35,10 @@ namespace DM8MarkdownViewer
         private readonly Button pdfButton = new Button();
         private string currentFile;
         private string currentMarkdown = "";
+        private string savedMarkdown = "";
         private bool darkTheme = false;
         private bool codeMode = false;
+        private bool isDirty = false;
 
         public ViewerForm(string initialFile)
         {
@@ -71,7 +74,7 @@ namespace DM8MarkdownViewer
             reloadButton.Left = 112;
             reloadButton.Top = 8;
             reloadButton.Enabled = false;
-            reloadButton.Click += (s, e) => LoadFile(currentFile);
+            reloadButton.Click += (s, e) => ReloadCurrentFile();
 
             themeButton.Text = "Tema escuro";
             themeButton.Width = 102;
@@ -80,9 +83,10 @@ namespace DM8MarkdownViewer
             themeButton.Top = 8;
             themeButton.Click += (s, e) =>
             {
+                CaptureEditorText();
                 darkTheme = !darkTheme;
                 themeButton.Text = darkTheme ? "Tema claro" : "Tema escuro";
-                if (!String.IsNullOrEmpty(currentFile)) LoadFile(currentFile);
+                if (!String.IsNullOrEmpty(currentFile)) RenderCurrent();
                 else browser.DocumentText = WelcomeHtml();
             };
 
@@ -94,6 +98,7 @@ namespace DM8MarkdownViewer
             codeButton.Enabled = false;
             codeButton.Click += (s, e) =>
             {
+                CaptureEditorText();
                 codeMode = !codeMode;
                 codeButton.Text = codeMode ? "Modo preview" : "Modo codigo";
                 saveButton.Enabled = codeMode && !String.IsNullOrEmpty(currentFile);
@@ -138,9 +143,11 @@ namespace DM8MarkdownViewer
             browser.AllowWebBrowserDrop = false;
             browser.IsWebBrowserContextMenuEnabled = true;
             browser.WebBrowserShortcutsEnabled = true;
+            browser.Navigating += BrowserNavigating;
 
             Controls.Add(browser);
             Controls.Add(toolbar);
+            FormClosing += ViewerFormClosing;
 
             if (!String.IsNullOrEmpty(initialFile) && File.Exists(initialFile))
                 LoadFile(initialFile);
@@ -156,22 +163,48 @@ namespace DM8MarkdownViewer
                 dialog.Filter = "Markdown (*.md;*.markdown;*.mdown)|*.md;*.markdown;*.mdown|Todos os arquivos (*.*)|*.*";
                 dialog.CheckFileExists = true;
                 if (dialog.ShowDialog(this) == DialogResult.OK)
+                {
+                    if (!ConfirmDiscardChanges()) return;
                     LoadFile(dialog.FileName);
+                }
             }
+        }
+
+        private void ReloadCurrentFile()
+        {
+            if (String.IsNullOrEmpty(currentFile) || !ConfirmDiscardChanges()) return;
+            LoadFile(currentFile);
         }
 
         private void LoadFile(string path)
         {
             if (String.IsNullOrEmpty(path) || !File.Exists(path)) return;
-            currentFile = path;
-            reloadButton.Enabled = true;
-            codeButton.Enabled = true;
-            pdfButton.Enabled = true;
-            title.Text = path;
-            Text = Path.GetFileName(path) + " - Markdown Viewer " + Program.AppVersion;
-            currentMarkdown = File.ReadAllText(path, Encoding.UTF8);
-            saveButton.Enabled = codeMode;
-            RenderCurrent();
+            try
+            {
+                var loadedMarkdown = DocumentStore.LoadText(path);
+                currentFile = Path.GetFullPath(path);
+                currentMarkdown = loadedMarkdown;
+                savedMarkdown = loadedMarkdown;
+                isDirty = false;
+                reloadButton.Enabled = true;
+                codeButton.Enabled = true;
+                pdfButton.Enabled = true;
+                saveButton.Enabled = codeMode;
+                UpdateTitle();
+                RenderCurrent();
+            }
+            catch (IOException ex)
+            {
+                MessageBox.Show(this, "Nao foi possivel abrir o arquivo.\n\n" + ex.Message, "Erro ao abrir", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                MessageBox.Show(this, "Nao foi possivel abrir o arquivo.\n\n" + ex.Message, "Erro ao abrir", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+            catch (NotSupportedException ex)
+            {
+                MessageBox.Show(this, "Nao foi possivel abrir o arquivo.\n\n" + ex.Message, "Erro ao abrir", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
         }
 
         private void RenderCurrent()
@@ -186,22 +219,105 @@ namespace DM8MarkdownViewer
         private void SaveCurrentMarkdown()
         {
             if (String.IsNullOrEmpty(currentFile) || !codeMode || browser.Document == null) return;
-            var editor = browser.Document.GetElementById("markdown-editor");
-            if (editor == null) return;
-            currentMarkdown = editor.InnerText ?? "";
-            File.WriteAllText(currentFile, currentMarkdown, new UTF8Encoding(false));
-            title.Text = currentFile + " - salvo";
+            CaptureEditorText();
+            try
+            {
+                DocumentStore.SaveAtomic(currentFile, currentMarkdown);
+                savedMarkdown = currentMarkdown;
+                isDirty = false;
+                UpdateTitle("salvo");
+            }
+            catch (IOException ex)
+            {
+                MessageBox.Show(this, "Nao foi possivel salvar o arquivo.\n\n" + ex.Message, "Erro ao salvar", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                MessageBox.Show(this, "Nao foi possivel salvar o arquivo.\n\n" + ex.Message, "Erro ao salvar", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+            catch (NotSupportedException ex)
+            {
+                MessageBox.Show(this, "Nao foi possivel salvar o arquivo.\n\n" + ex.Message, "Erro ao salvar", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
         }
 
         private void ExportCurrentViewToPdf()
         {
             if (browser.Document == null) return;
-            if (codeMode)
-            {
-                var editor = browser.Document.GetElementById("markdown-editor");
-                if (editor != null) currentMarkdown = editor.InnerText ?? "";
-            }
+            if (codeMode) CaptureEditorText();
             browser.ShowPrintDialog();
+        }
+
+        private void CaptureEditorText()
+        {
+            if (!codeMode || browser.Document == null) return;
+            var editor = browser.Document.GetElementById("markdown-editor");
+            if (editor == null) return;
+            currentMarkdown = editor.InnerText ?? "";
+            isDirty = DocumentStore.ComputeIsDirty(currentMarkdown, savedMarkdown);
+            UpdateTitle();
+        }
+
+        private bool ConfirmDiscardChanges()
+        {
+            CaptureEditorText();
+            if (!isDirty) return true;
+            return MessageBox.Show(this, "Ha alteracoes nao salvas. Deseja descarta-las?", "Alteracoes nao salvas", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.Yes;
+        }
+
+        private void ViewerFormClosing(object sender, FormClosingEventArgs e)
+        {
+            if (!ConfirmDiscardChanges()) e.Cancel = true;
+        }
+
+        private void UpdateTitle(string status = null)
+        {
+            if (String.IsNullOrEmpty(currentFile)) return;
+            var marker = isDirty ? " *" : "";
+            title.Text = currentFile + marker + (String.IsNullOrEmpty(status) ? "" : " - " + status);
+            Text = Path.GetFileName(currentFile) + marker + " - Markdown Viewer " + Program.AppVersion;
+        }
+
+        private void BrowserNavigating(object sender, WebBrowserNavigatingEventArgs e)
+        {
+            if (e.Url == null || e.Url.Scheme == "about") return;
+            e.Cancel = true;
+            if (e.Url.IsFile && IsSafeLocalFile(e.Url))
+            {
+                TryOpenExternal(e.Url.LocalPath);
+                return;
+            }
+            if (e.Url.Scheme != Uri.UriSchemeHttp && e.Url.Scheme != Uri.UriSchemeHttps && e.Url.Scheme != Uri.UriSchemeMailto)
+            {
+                MessageBox.Show(this, "Este tipo de link foi bloqueado por seguranca.", "Link bloqueado", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+            TryOpenExternal(e.Url.AbsoluteUri);
+        }
+
+        private bool IsSafeLocalFile(Uri uri)
+        {
+            if (uri == null || !uri.IsFile || uri.IsUnc || String.IsNullOrEmpty(currentFile)) return false;
+            var baseDirectory = Path.GetFullPath(Path.GetDirectoryName(currentFile) + Path.DirectorySeparatorChar);
+            var target = Path.GetFullPath(uri.LocalPath);
+            return target.StartsWith(baseDirectory, StringComparison.OrdinalIgnoreCase);
+        }
+
+        private void TryOpenExternal(string target)
+        {
+            try
+            {
+                Process.Start(target);
+            }
+            catch (InvalidOperationException)
+            {
+                MessageBox.Show(this, "Nao foi possivel abrir o link no aplicativo padrao.", "Erro ao abrir link", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+            catch (System.ComponentModel.Win32Exception)
+            {
+                MessageBox.Show(this, "Nao foi possivel abrir o link no aplicativo padrao.", "Erro ao abrir link", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
         }
 
         private string WelcomeHtml()
@@ -426,11 +542,30 @@ namespace DM8MarkdownViewer
 
         private static string HighlightKeywords(string encoded, string keywordPattern, bool upperOnly)
         {
-            encoded = Regex.Replace(encoded, @"(&quot;.*?&quot;|'.*?')", "<span class=\"tok-str\">$1</span>");
-            encoded = Regex.Replace(encoded, @"(--.*?$|//.*?$|#.*?$)", "<span class=\"tok-com\">$1</span>", RegexOptions.Multiline);
-            encoded = Regex.Replace(encoded, @"\b\d+(\.\d+)?\b", "<span class=\"tok-num\">$0</span>");
             var options = upperOnly ? RegexOptions.None : RegexOptions.IgnoreCase;
-            return Regex.Replace(encoded, keywordPattern, "<span class=\"tok-key\">$1</span>", options);
+            var raw = WebUtility.HtmlDecode(encoded);
+            var output = new StringBuilder();
+            var tokenPattern = new Regex("(\"(?:\\\\.|[^\"\\\\])*\"|'(?:\\\\.|[^'\\\\])*'|//.*?$|--.*?$|#.*?$|\\b\\d+(?:\\.\\d+)?\\b|\\b[A-Za-z_][A-Za-z0-9_]*\\b)", RegexOptions.Multiline);
+            int position = 0;
+            foreach (Match match in tokenPattern.Matches(raw))
+            {
+                output.Append(WebUtility.HtmlEncode(raw.Substring(position, match.Index - position)));
+                var token = match.Value;
+                var encodedToken = WebUtility.HtmlEncode(token);
+                if (token.StartsWith("\"") || token.StartsWith("'"))
+                    output.Append("<span class=\"tok-str\">").Append(encodedToken).Append("</span>");
+                else if (token.StartsWith("//") || token.StartsWith("--") || token.StartsWith("#"))
+                    output.Append("<span class=\"tok-com\">").Append(encodedToken).Append("</span>");
+                else if (Regex.IsMatch(token, @"^\d+(\.\d+)?$"))
+                    output.Append("<span class=\"tok-num\">").Append(encodedToken).Append("</span>");
+                else if (Regex.IsMatch(token, "^(?:" + keywordPattern + ")$", options))
+                    output.Append("<span class=\"tok-key\">").Append(encodedToken).Append("</span>");
+                else
+                    output.Append(encodedToken);
+                position = match.Index + match.Length;
+            }
+            output.Append(WebUtility.HtmlEncode(raw.Substring(position)));
+            return output.ToString();
         }
 
         private static string HighlightHtml(string encoded)
@@ -514,21 +649,59 @@ namespace DM8MarkdownViewer
         {
             line = line.Trim();
             if (line.StartsWith("|")) line = line.Substring(1);
-            if (line.EndsWith("|")) line = line.Substring(0, line.Length - 1);
-            return line.Split('|');
+            if (line.EndsWith("|") && !line.EndsWith("\\|")) line = line.Substring(0, line.Length - 1);
+            const string escapedPipe = "\u0001";
+            line = line.Replace("\\|", escapedPipe);
+            foreach (var part in line.Split('|'))
+                yield return part.Replace(escapedPipe, "|");
         }
 
         private static string Inline(string text)
         {
             text = WebUtility.HtmlEncode(text);
-            text = Regex.Replace(text, @"!\[([^\]]*)\]\(([^)]+)\)", "<img alt=\"$1\" src=\"$2\">");
-            text = Regex.Replace(text, @"\[([^\]]+)\]\(([^)]+)\)", "<a href=\"$2\">$1</a>");
+            text = Regex.Replace(text, @"!\[([^\]]*)\]\(([^)]+)\)", RenderImage);
+            text = Regex.Replace(text, @"\[([^\]]+)\]\(([^)]+)\)", RenderLink);
             text = Regex.Replace(text, @"`([^`]+)`", "<code>$1</code>");
             text = Regex.Replace(text, @"\*\*([^*]+)\*\*", "<strong>$1</strong>");
             text = Regex.Replace(text, @"__([^_]+)__", "<strong>$1</strong>");
             text = Regex.Replace(text, @"\*([^*]+)\*", "<em>$1</em>");
             text = Regex.Replace(text, @"_([^_]+)_", "<em>$1</em>");
             return text;
+        }
+
+        private static string RenderLink(Match match)
+        {
+            var url = match.Groups[2].Value.Trim();
+            if (!IsAllowedLink(url))
+                return "<span class=\"blocked-link\" title=\"Link bloqueado\">" + match.Groups[1].Value + "</span>";
+            return "<a href=\"" + url + "\">" + match.Groups[1].Value + "</a>";
+        }
+
+        private static string RenderImage(Match match)
+        {
+            var url = match.Groups[2].Value.Trim();
+            if (!IsSafeRelativeUrl(url))
+                return "<span class=\"blocked-link\">[imagem externa bloqueada: " + match.Groups[1].Value + "]</span>";
+            return "<img alt=\"" + match.Groups[1].Value + "\" src=\"" + url + "\">";
+        }
+
+        private static bool IsAllowedLink(string url)
+        {
+            if (IsSafeRelativeUrl(url) || url.StartsWith("#", StringComparison.Ordinal)) return true;
+            Uri uri;
+            if (!Uri.TryCreate(WebUtility.HtmlDecode(url), UriKind.Absolute, out uri)) return false;
+            return uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeMailto;
+        }
+
+        private static bool IsSafeRelativeUrl(string url)
+        {
+            var decoded = WebUtility.HtmlDecode(url);
+            if (String.IsNullOrWhiteSpace(decoded) || decoded.StartsWith("//") || decoded.StartsWith("\\\\") || decoded.StartsWith("/") || decoded.StartsWith("\\")) return false;
+            var pathOnly = decoded.Split('?', '#')[0].Replace('\\', '/');
+            foreach (var segment in pathOnly.Split('/'))
+                if (segment == "..") return false;
+            Uri absolute;
+            return !Uri.TryCreate(decoded, UriKind.Absolute, out absolute);
         }
     }
 }

@@ -1,6 +1,6 @@
 # Visualizar Markdown
 
-Visualizar Markdown 1.0 e um aplicativo desktop para Windows que abre arquivos `.md` em uma visualizacao inspirada no preview do VS Code, com layout de pagina estilo Word, modo codigo editavel, realce de sintaxe e exportacao para PDF pela impressora do Windows.
+Visualizar Markdown 1.1 e um aplicativo desktop para Windows que abre arquivos `.md` em uma visualizacao inspirada no preview do VS Code, com layout de pagina estilo Word, modo codigo editavel, realce de sintaxe e exportacao para PDF pela impressora do Windows.
 
 ## Recursos
 
@@ -20,7 +20,7 @@ Visualizar Markdown 1.0 e um aplicativo desktop para Windows que abre arquivos `
 
 ## Versao
 
-Versao atual: `1.0`.
+Versao atual: `1.1`.
 
 ## Uso
 
@@ -58,6 +58,24 @@ O executavel sera gerado em:
 ```text
 dist\MarkdownViewer.exe
 ```
+
+## Testes
+
+Execute:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\test.ps1
+```
+
+Os testes verificam escape de HTML, bloqueio de URLs perigosas e imagens remotas, imagens locais, realce de sintaxe e tabelas simples.
+
+## Seguranca
+
+- Links `http`, `https` e `mailto` sao abertos pelo aplicativo padrao do Windows, fora do preview.
+- Esquemas como `javascript`, `data` e `vbscript` sao bloqueados.
+- Imagens remotas e caminhos de rede sao bloqueados para evitar requisicoes automaticas.
+- Imagens relativas locais continuam disponiveis.
+- Alteracoes nao salvas sao preservadas ao trocar tema ou modo e confirmadas antes de recarregar, abrir outro arquivo ou fechar.
 
 ## Estrutura
 

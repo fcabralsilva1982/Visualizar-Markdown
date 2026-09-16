@@ -17,6 +17,12 @@ powershell -ExecutionPolicy Bypass -File .\scripts\build.ps1
 .\dist\MarkdownViewer.exe .\examples\exemplo.md
 ```
 
+4. Execute os testes automatizados:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\test.ps1
+```
+
 ## Convencoes
 
 - Mantenha o projeto sem dependencias externas sempre que possivel.
@@ -28,6 +34,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\build.ps1
 ## Checklist antes de enviar alteracao
 
 - O projeto compila pelo `scripts/build.ps1`.
+- Os testes de `scripts/test.ps1` passam.
 - O exemplo em `examples/exemplo.md` abre no preview.
 - O modo codigo continua editavel e salva corretamente.
 - A exportacao PDF continua abrindo a janela de impressao.

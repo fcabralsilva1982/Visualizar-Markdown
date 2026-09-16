@@ -2,6 +2,25 @@
 
 Todas as alteracoes relevantes deste projeto serao documentadas neste arquivo.
 
+## [1.1] - 2026-09-16
+
+### Corrigido
+
+- Preservacao das edicoes ao alternar tema e modo de visualizacao.
+- Confirmacao antes de descartar alteracoes ao recarregar, abrir outro arquivo ou fechar.
+- Tratamento de erros de leitura e gravacao com salvamento por arquivo temporario.
+- Realce de sintaxe sem reprocessar o HTML gerado.
+
+### Seguranca
+
+- Validacao dos destinos de links e imagens renderizados pelo Markdown.
+- Bloqueio de `javascript:`, `data:`, `vbscript:`, caminhos UNC e imagens remotas.
+- Navegacao do preview negada por padrao; links permitidos abrem no aplicativo externo.
+
+### Testes
+
+- Suite de regressao para escape HTML, URLs, imagens, realce e tabelas.
+
 ## [1.0] - 2026-09-16
 
 ### Adicionado
