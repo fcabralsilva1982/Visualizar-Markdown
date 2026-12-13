@@ -19,7 +19,7 @@ New-Item -ItemType Directory -Force -Path $workDir | Out-Null
 & $compiler /nologo /target:library /out:$library /reference:System.dll /reference:System.Drawing.dll /reference:System.Windows.Forms.dll (Join-Path $root "src\MarkdownViewer.cs") (Join-Path $root "src\MarkdownDocument.cs") (Join-Path $root "src\Properties\AssemblyInfo.cs")
 if ($LASTEXITCODE -ne 0) { throw "Falha ao compilar a biblioteca para testes." }
 
-& $compiler /nologo /target:exe /out:$testExe /reference:$library (Join-Path $root "tests\MarkdownTests.cs")
+& $compiler /nologo /target:exe /out:$testExe /reference:$library /reference:System.dll /reference:System.Drawing.dll /reference:System.Windows.Forms.dll (Join-Path $root "tests\MarkdownTests.cs")
 if ($LASTEXITCODE -ne 0) { throw "Falha ao compilar os testes." }
 
 & $testExe

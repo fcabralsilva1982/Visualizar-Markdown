@@ -22,8 +22,8 @@ Depois, envie `dist\MarkdownViewer.exe` manualmente em uma Release do GitHub.
 ## Sugestao de tag
 
 ```powershell
-git tag v1.1
-git push origin v1.1
+git tag v1.2
+git push origin v1.2
 ```
 
 ## Itens para conferir antes da release
